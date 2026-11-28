@@ -134,6 +134,7 @@ stereo /= np.abs(stereo).max() * 1.05
 
 root = Path(__file__).resolve().parent.parent
 raw = root / "public" / "beat_raw.wav"
+raw.parent.mkdir(parents=True, exist_ok=True)  # public/ is not in git (its .wav files are ignored)
 with wave.open(str(raw), "wb") as w:
     w.setnchannels(2)
     w.setsampwidth(2)
