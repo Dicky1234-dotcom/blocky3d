@@ -45,4 +45,5 @@ await renderMedia({
     }
   },
 });
+fs.writeFileSync(outputLocation.replace(/\.mp4$/, ".json"), JSON.stringify({ chunk, chunks, framesPerChunk: per, total, fps: composition.fps }));
 console.log(`done in ${((Date.now() - t0) / 1000).toFixed(0)}s -> ${outputLocation}`);
