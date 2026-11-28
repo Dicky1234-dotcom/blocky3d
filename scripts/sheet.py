@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 from PIL import Image, ImageDraw
 root = Path(__file__).resolve().parent.parent
-files = sorted((root / "out" / "stills").glob("f*.jpg"))
+files = sorted((root / "out" / "stills").glob("[fd]*.jpg"))
 W, H, cols = 360, 640, 5
 rows = (len(files) + cols - 1) // cols
 sheet = Image.new("RGB", (cols * W, rows * H), "black")

@@ -51,7 +51,7 @@ const Dynamic: React.FC<{
 
 // ------------------------------------------------------------------ cherry petals
 const PETALS = 220;
-const Petals: React.FC<{ t: number }> = ({ t }) => {
+export const Petals: React.FC<{ t: number; color?: string; count?: number }> = ({ t, color = "#ffb3cf", count = PETALS }) => {
   const seeds = useMemo(() => {
     const r = mulberry32(31);
     return Array.from({ length: PETALS }, () => ({
@@ -59,8 +59,8 @@ const Petals: React.FC<{ t: number }> = ({ t }) => {
     }));
   }, []);
   const mat = useMemo(() => new THREE.MeshStandardMaterial({
-    color: "#ffb3cf", emissive: "#ff8fb8", emissiveIntensity: 0.35, side: THREE.DoubleSide, roughness: 0.6,
-  }), []);
+    color, emissive: color, emissiveIntensity: 0.3, side: THREE.DoubleSide, roughness: 0.6,
+  }), [color]);
   const compute = (i: number, tt: number): Inst => {
     const s = seeds[i];
     const H = 7.5;
@@ -71,13 +71,13 @@ const Petals: React.FC<{ t: number }> = ({ t }) => {
     const z = s.z + 0.3 * Math.cos(tt * 1.1 + s.wob);
     return { pos: [x, y, z], rot: [tt * s.spin, tt * s.spin * 0.7, s.wob], scale: [0.13, 0.09, 1] };
   };
-  return <Dynamic count={PETALS} geometry={PLANE} material={mat} t={t} compute={compute} />;
+  return <Dynamic count={count} geometry={PLANE} material={mat} t={t} compute={compute} />;
 };
 
 // ------------------------------------------------------------------ impact confetti + sparks
 const CONFETTI = 160;
 const CONFETTI_COLORS = ["#ff4f9a", "#ffe14a", "#2fe0e8", "#ffffff", "#9b6bff"];
-const Confetti: React.FC<{ t: number }> = ({ t }) => {
+export const Confetti: React.FC<{ t: number; at?: number; origin?: V3; spread?: number }> = ({ t, at = IMPACT, origin = [0, 0, 0], spread = 2.7 }) => {
   const seeds = useMemo(() => {
     const r = mulberry32(55);
     return Array.from({ length: CONFETTI }, () => {
@@ -92,12 +92,13 @@ const Confetti: React.FC<{ t: number }> = ({ t }) => {
   }, []);
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#ffffff", emissiveIntensity: 0.5, roughness: 0.4 }), []);
   const compute = (i: number, tt: number): Inst | null => {
-    const tau = tt - IMPACT;
+    const tau = tt - at;
     if (tau < 0 || tau > 3.2) return null;
     const s = seeds[i];
     const drag = (1 - Math.exp(-2.2 * tau)) / 2.2; // integrated velocity with air drag
     const g = -4.5 * tau * tau * 0.5;
-    const pos: V3 = [s.side * 2.7 + s.v[0] * drag, 0.4 + s.v[1] * drag + g, -0.6 + s.v[2] * drag];
+    const pos: V3 = [origin[0] + s.side * spread + s.v[0] * drag, origin[1] + 0.4 + s.v[1] * drag + g, origin[2] - 0.6 + s.v[2] * drag];
+    if (pos[1] < origin[1] + 0.05) pos[1] = origin[1] + 0.05;
     if (pos[1] < 0.05) pos[1] = 0.05;
     const fade = 1 - range(tau, 2.4, 3.2);
     return { pos, rot: [tau * s.spin, tau * s.spin * 0.6, 0], scale: [s.size * fade, s.size * 0.25 * fade, s.size * fade] };
@@ -106,7 +107,7 @@ const Confetti: React.FC<{ t: number }> = ({ t }) => {
 };
 
 const SPARKS = 70;
-const Sparks: React.FC<{ t: number }> = ({ t }) => {
+export const Sparks: React.FC<{ t: number; at?: number; origin?: V3 }> = ({ t, at = IMPACT, origin = [0, 0, 0] }) => {
   const seeds = useMemo(() => {
     const r = mulberry32(77);
     return Array.from({ length: SPARKS }, () => {
@@ -116,11 +117,11 @@ const Sparks: React.FC<{ t: number }> = ({ t }) => {
   }, []);
   const mat = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.6, 1.1), toneMapped: false }), []);
   const compute = (i: number, tt: number): Inst | null => {
-    const tau = tt - IMPACT;
+    const tau = tt - at;
     if (tau < 0 || tau > 0.7) return null;
     const s = seeds[i];
     const d = s.sp * (1 - Math.exp(-5 * tau)) / 5;
-    const pos: V3 = [s.dir[0] * d, 2.2 + s.dir[1] * d - 2 * tau * tau, s.dir[2] * d];
+    const pos: V3 = [origin[0] + s.dir[0] * d, origin[1] + 2.2 + s.dir[1] * d - 2 * tau * tau, origin[2] + s.dir[2] * d];
     // stretch along the direction of travel
     const yaw = Math.atan2(s.dir[0], s.dir[2]);
     const pitch = -Math.asin(clamp(s.dir[1], -1, 1));
@@ -150,20 +151,20 @@ const Dust: React.FC<{ t: number }> = ({ t }) => {
 
 // ------------------------------------------------------------------ hearts after the wave
 const HEARTS = 5;
-const Hearts: React.FC<{ t: number }> = ({ t }) => {
+export const Hearts: React.FC<{ t: number; start?: number; origin?: V3 }> = ({ t, start: s0 = 8.35, origin = [0, 0, 0] }) => {
   const mat = useMemo(() => new THREE.MeshBasicMaterial({
     map: heartTex(), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, color: new THREE.Color(1.6, 1.4, 1.5), toneMapped: false,
   }), []);
   const cam = cameraAt(t).pos;
   const compute = (i: number, tt: number): Inst | null => {
-    const start = 8.35 + i * 0.15;
+    const start = s0 + i * 0.15;
     const tau = tt - start;
     if (tau < 0 || tau > 1.1) return null;
     const x = (i % 2 ? 0.35 : -0.35) + 0.25 * Math.sin(tau * 4 + i);
     const y = 2.25 + tau * 0.65;
     const pop = easeOutCubic(clamp(tau / 0.2)) * (1 - range(tau, 0.75, 1.1));
     const yaw = Math.atan2(cam[0] - x, cam[2] - 0.2);
-    return { pos: [x, y, 0.2], rot: [0, yaw, 0.2 * Math.sin(tau * 5 + i)], scale: [0.3 * pop, 0.27 * pop, 1] };
+    return { pos: [origin[0] + x, origin[1] + y, origin[2] + 0.2], rot: [0, yaw, 0.2 * Math.sin(tau * 5 + i)], scale: [0.3 * pop, 0.27 * pop, 1] };
   };
   return <Dynamic count={HEARTS} geometry={PLANE} material={mat} t={t} compute={compute} />;
 };

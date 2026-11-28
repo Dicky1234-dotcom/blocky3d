@@ -7,6 +7,14 @@ name: Render video
 on:
   workflow_dispatch:
     inputs:
+      composition:
+        description: "Director (storyboard edits) or BlockyTest (original demo)"
+        default: Director
+        type: choice
+        options: [Director, BlockyTest]
+      storyboard:
+        description: "storyboard id (src/storyboards)"
+        default: demo
       quality:
         description: "preview (fast, no AO/anti-aliasing) or final"
         default: final
@@ -29,6 +37,8 @@ concurrency:
 env:
   CHUNKS: 20
   QUALITY: ${{ inputs.quality || 'final' }}
+  COMPOSITION: ${{ inputs.composition || 'Director' }}
+  STORYBOARD: ${{ inputs.storyboard || 'demo' }}
 
 jobs:
   chunk:
@@ -53,12 +63,13 @@ jobs:
       - name: Generate soundtrack
         run: python scripts/make_beat.py
       - name: Render slice
-        run: node scripts/render_chunk.mjs --chunk ${{ matrix.chunk }} --chunks $CHUNKS --quality $QUALITY --gl swangle
+        run: node scripts/render_chunk.mjs --chunk ${{ matrix.chunk }} --chunks $CHUNKS --composition $COMPOSITION --storyboard $STORYBOARD --quality $QUALITY --gl swangle
       - uses: actions/upload-artifact@v4
         with:
           name: chunk-${{ matrix.chunk }}
           path: out/chunks/chunk-*
           retention-days: 2
+          if-no-files-found: ignore
 
   combine:
     needs: chunk
@@ -83,11 +94,11 @@ jobs:
           path: out/chunks
           merge-multiple: true
       - name: Join chunks + mux audio
-        run: node scripts/combine.mjs --out out/blocky_${{ env.QUALITY }}.mp4
+        run: node scripts/combine.mjs --out out/${{ env.COMPOSITION }}_${{ env.STORYBOARD }}_${{ env.QUALITY }}.mp4
       - name: Verify
-        run: npx remotion ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames:format=duration -of compact out/blocky_${{ env.QUALITY }}.mp4
+        run: npx remotion ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames:format=duration -of compact out/${{ env.COMPOSITION }}_${{ env.STORYBOARD }}_${{ env.QUALITY }}.mp4
       - uses: actions/upload-artifact@v4
         with:
-          name: blocky-${{ env.QUALITY }}-video
-          path: out/blocky_${{ env.QUALITY }}.mp4
+          name: ${{ env.COMPOSITION }}-${{ env.STORYBOARD }}-${{ env.QUALITY }}-video
+          path: out/${{ env.COMPOSITION }}_${{ env.STORYBOARD }}_${{ env.QUALITY }}.mp4
           retention-days: 14

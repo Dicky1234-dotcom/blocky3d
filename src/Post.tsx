@@ -10,7 +10,33 @@ import {
   EffectPass, FXAAEffect, NoiseEffect, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect,
 } from "postprocessing";
 import { N8AOPostPass } from "n8ao";
-import { FPS, beatEnv, buildProg, cameraAt, clamp, focusAt, impactEnv, shotBounds } from "./timeline";
+import { CamState, FPS, V3, beatEnv, buildProg, cameraAt, clamp, focusAt, impactEnv, shotBounds } from "./timeline";
+
+/** Everything the post chain needs to know about the camera and the music, as pure functions of t. */
+export type Rig = {
+  cam: (t: number, smooth: boolean) => CamState;
+  focus: (t: number) => { target: V3; bokeh: number };
+  /** [start, end] of the shot containing t (motion blur never samples across a cut) */
+  bounds: (t: number) => [number, number];
+  /** camera-blur strength (lower it for tracking shots that follow a moving subject) */
+  blur: (t: number) => number;
+  beat: (t: number) => number;
+  impact: (t: number) => number;
+  build: (t: number) => number;
+};
+
+export const DEMO_RIG: Rig = {
+  cam: cameraAt,
+  focus: focusAt,
+  bounds: shotBounds,
+  blur: (t) => {
+    const [s0] = shotBounds(t);
+    return s0 === 3 || s0 === 5 ? 0.35 : 1;
+  },
+  beat: beatEnv,
+  impact: impactEnv,
+  build: buildProg,
+};
 
 export type Quality = "preview" | "final";
 
@@ -95,8 +121,8 @@ class GradeEffect extends Effect {
 
 // ------------------------------------------------------------ helpers
 
-const viewProjAt = (t: number, aspect: number, cam: THREE.PerspectiveCamera) => {
-  const c = cameraAt(t, true);
+const viewProjAt = (t: number, aspect: number, cam: THREE.PerspectiveCamera, camFn: Rig["cam"]) => {
+  const c = camFn(t, true);
   cam.aspect = aspect;
   cam.fov = c.fov;
   cam.near = 0.1;
@@ -109,7 +135,7 @@ const viewProjAt = (t: number, aspect: number, cam: THREE.PerspectiveCamera) => 
   return new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
 };
 
-export const Post: React.FC<{ t: number; quality: Quality; debug?: number }> = ({ t, quality, debug = 0 }) => {
+export const Post: React.FC<{ t: number; quality: Quality; debug?: number; rig?: Rig }> = ({ t, quality, debug = 0, rig = DEMO_RIG }) => {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
@@ -151,30 +177,30 @@ export const Post: React.FC<{ t: number; quality: Quality; debug?: number }> = (
   useLayoutEffect(() => () => fx.composer.dispose(), [fx]);
 
   // ---- per-frame parameters (pure functions of t)
-  fx.bloom.intensity = 0.85 + 1.2 * impactEnv(t);
-  const k = 0.0012 * beatEnv(t) + 0.009 * impactEnv(t) + 0.002 * buildProg(t);
+  fx.bloom.intensity = 0.85 + 1.2 * rig.impact(t);
+  const k = 0.0012 * rig.beat(t) + 0.009 * rig.impact(t) + 0.002 * rig.build(t);
   fx.ca.offset.set(k, k * 0.6);
 
-  const f = focusAt(t);
+  const f = rig.focus(t);
   fx.dof.target!.set(...f.target);
   fx.dof.bokehScale = f.bokeh;
   fx.dof.cocMaterial.focusRange = 4.5;
 
   // motion blur: 180-degree shutter, clamped so it never smears across a cut
   const aspect = size.width / size.height;
-  const [s0, s1] = shotBounds(t);
+  const [s0, s1] = rig.bounds(t);
   const half = 0.5 / FPS / 2;
   const ta = Math.max(s0, t - half);
   const tb = Math.min(s1 - 1e-4, t + half);
   const u = fx.mb.uniforms;
-  const cur = viewProjAt(t, aspect, fx.helper);
+  const cur = viewProjAt(t, aspect, fx.helper, rig.cam);
   (u.get("invViewProj")!.value as THREE.Matrix4).copy(cur).invert();
-  (u.get("prevViewProj")!.value as THREE.Matrix4).copy(viewProjAt(ta, aspect, fx.helper));
-  (u.get("nextViewProj")!.value as THREE.Matrix4).copy(viewProjAt(tb, aspect, fx.helper));
+  (u.get("prevViewProj")!.value as THREE.Matrix4).copy(viewProjAt(ta, aspect, fx.helper, rig.cam));
+  (u.get("nextViewProj")!.value as THREE.Matrix4).copy(viewProjAt(tb, aspect, fx.helper, rig.cam));
   u.get("debugMode")!.value = debug;
   // tracking shots follow a moving character, which camera-only blur would wrongly smear: keep it subtle there
-  u.get("strength")!.value = s0 === 3 || s0 === 5 ? 0.35 : 1;
-  u.get("maxLen")!.value = clamp(0.03 + 0.05 * impactEnv(t), 0, 0.08);
+  u.get("strength")!.value = rig.blur(t);
+  u.get("maxLen")!.value = clamp(0.03 + 0.05 * rig.impact(t), 0, 0.08);
 
   useFrame(() => fx.composer.render(), 1);
   return null;

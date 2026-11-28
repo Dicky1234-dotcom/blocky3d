@@ -45,11 +45,11 @@ export const Character: React.FC<{ outfit: Outfit; pose: Pose; seed: number }> =
   const sxz = 1 / Math.sqrt(pose.scaleY);
 
   return (
-    <group position={[pose.pos[0], pose.pos[1] + bob, pose.pos[2]]} rotation-y={pose.rotY}>
+    <group position={[pose.pos[0], pose.pos[1] + bob, pose.pos[2]]} rotation-y={pose.rotY} rotation-z={pose.lean ?? 0}>
       <group scale={[sxz, pose.scaleY, sxz]}>
         {/* legs: pivot at the hip */}
         {([0.125, -0.125] as const).map((x, i) => (
-          <group key={x} position={[x, 0.75, 0]} rotation-x={(i === 0 ? 1 : -1) * swing * 0.8}>
+          <group key={x} position={[x, 0.75, 0]} rotation-x={(i === 0 ? pose.legL : pose.legR) ?? (i === 0 ? 1 : -1) * swing * 0.8}>
             <mesh position={[0, -0.375, 0]} material={m.leg} castShadow>
               <boxGeometry args={[0.25, 0.75, 0.25]} />
             </mesh>

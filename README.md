@@ -21,6 +21,35 @@ makes the distributed render below possible.
   light leaks on the cuts.
 - **Timeline:** everything is driven by the beat grid in [`src/timeline.ts`](src/timeline.ts).
 
+## Director: storyboard-driven edits from any song
+
+The `Director` composition turns a **song** and a **storyboard** into a video. Every cut, letter pop,
+camera bump and light flash comes from the song's analyzed beat grid.
+
+1. **Analyze the track.** This gives you the tempo, beat grid, downbeats, kicks, snares, hats, the build and the drop:
+   ```bash
+   python scripts/analyze_audio.py public/song.wav public/song.analysis.json
+   ```
+2. **Write a storyboard** in `src/storyboards/` and register it in `src/storyboards/index.ts`. A storyboard
+   is a list of shots measured in **beats**:
+   ```ts
+   { set: "theater", beats: 6, out: "fly",
+     camera: { kind: "push", from: [0, 2.4, 14], to: [0, 2.6, 6.2], target: [0, 3, -2] },
+     kai: { kind: "wave", at: [-1.1, 1, -2.4] }, juno: { kind: "wave", at: [1.1, 1, -2.4] },
+     lyric: { lines: ["MEET", "ME"], style: "marquee", pos: [0, 9.1, 0.62], per: 0.5 } }
+   ```
+3. **Preview** in Studio (`npm run dev`, pick *Director*), then render locally or on GitHub (*Actions →
+   Render video*, then enter the storyboard id).
+
+| Building block | Options |
+|---|---|
+| Sets | `street` (block city), `theater` (diorama stage with curtains, marquee, backdrop, seats), `pier` (night water, lanterns, skyline) |
+| Cameras | `push`, `orbit`, `track`, `fpv` (spline drone path that banks into turns), `dollyZoom` (vertigo), `crane` |
+| Actions | `idle`, `walk`, `wave`, `hold` (hands), `sit` (legs swing over an edge), `cheer` (hops on every beat), `dance` (pose-to-pose on the beat with overshoot) |
+| Lyric styles | `marquee` (chasing bulbs that flash on kicks), `wall` (window tiles flicker on), `build` (cubes fly in and assemble, then explode), `bubble` (pixel speech bubble), `pop`, `slam` |
+| Transitions | `cut`, `whip` (whip pan hidden in motion blur), `fly` (rush into the target through a fade), `blocks` (pixel block wipe), `flash` |
+| Extras | `ramp` (speed ramp that slows and then catches up, so it stays on the beat), `confettiAtDrop`, `hearts`, `petals`, per-shot focus and bokeh |
+
 ## Preview (no render needed)
 
 ```bash

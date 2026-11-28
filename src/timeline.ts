@@ -64,6 +64,11 @@ export type Pose = {
   blink: boolean;
   /** secondary motion for long hair, radians */
   hair: number;
+  /** explicit leg angles (rotation.x); default is the walk swing */
+  legL?: number;
+  legR?: number;
+  /** whole-body lean / spin (rotation.z) for dance poses */
+  lean?: number;
 };
 
 const START_X = 16;

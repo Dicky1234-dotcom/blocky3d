@@ -15,10 +15,11 @@ const dir = path.join(root, "out", "chunks");
 const videoFiles = fs.readdirSync(dir).filter((f) => /^chunk-\d+\.mp4$/.test(f)).sort().map((f) => path.join(dir, f));
 if (!videoFiles.length) throw new Error(`no chunks in ${dir}`);
 
-const manifest = JSON.parse(fs.readFileSync(videoFiles[0].replace(/\.mp4$/, ".json"), "utf8"));
-const { framesPerChunk, chunks } = manifest;
-if (videoFiles.length !== chunks) throw new Error(`expected ${chunks} chunks, found ${videoFiles.length}`);
-console.log(`${videoFiles.length} chunks x ${framesPerChunk} frames = ${framesPerChunk * chunks} frames`);
+const manifests = videoFiles.map((f) => JSON.parse(fs.readFileSync(f.replace(/\.mp4$/, ".json"), "utf8")));
+const total = manifests[0].total;
+const covered = manifests.reduce((n, m) => n + m.frames, 0);
+if (covered !== total) throw new Error(`chunks cover ${covered} of ${total} frames - a chunk is missing`);
+console.log(`${videoFiles.length} chunks = ${covered} frames`);
 
 const list = path.join(dir, "concat.txt");
 fs.writeFileSync(list, videoFiles.map((f) => `file '${f.replace(/\\/g, "/")}'`).join("\n") + "\n");

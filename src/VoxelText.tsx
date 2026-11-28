@@ -1,26 +1,15 @@
 // 3D lyric text built from cubes (5x7 pixel font), placed in the world and turned to face the camera.
 import React, { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { V3, beatEnv, cameraAt, clamp, easeOutBack, easeOutCubic, impactEnv, lerp, noise1, range } from "./timeline";
+import { V3, cameraAt, clamp, easeOutBack, easeOutCubic, lerp, noise1, range } from "./timeline";
+import { useFx } from "./fx";
+import { FONT5x7 } from "./font";
 
-const FONT: Record<string, string[]> = {
-  M: ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
-  E: ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
-  T: ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
-  O: ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
-  N: ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
-  H: ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
-  C: ["01111", "10000", "10000", "10000", "10000", "10000", "01111"],
-  R: ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
-  I: ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
-  G: ["01111", "10000", "10000", "10111", "10001", "10001", "01111"],
-  "!": ["00100", "00100", "00100", "00100", "00100", "00000", "00100"],
-  " ": ["00000", "00000", "00000", "00000", "00000", "00000", "00000"],
-};
+export const FONT = FONT5x7;
 
-type Letter = { ch: string; center: V3; cells: [number, number][]; order: number };
+export type Letter = { ch: string; center: V3; cells: [number, number][]; order: number };
 
-const layout = (lines: string[], v: number): Letter[] => {
+export const layout = (lines: string[], v: number): Letter[] => {
   const letters: Letter[] = [];
   const lineH = 9 * v;
   let order = 0;
@@ -64,7 +53,12 @@ export const VoxelText: React.FC<{
   end: number;
   style: TextStyle;
   mode: "pop" | "slam";
-}> = ({ t, lines, v, pos, start, stagger, end, style, mode }) => {
+  /** camera position for the billboard turn (defaults to the demo camera) */
+  camPos?: V3;
+}> = ({ t, lines, v, pos, start, stagger, end, style, mode, camPos }) => {
+  const fxEnv = useFx();
+  const beatEnv = fxEnv.beat;
+  const impactEnv = (tt: number) => (tt >= start ? Math.exp(-(tt - start) * 3.5) : 0);
   const letters = useMemo(() => layout(lines, v), [lines, v]);
   const geo = useMemo(() => new THREE.BoxGeometry(v * 0.98, v * 0.98, v * 2.2), [v]);
   const mats = useMemo(() => {
@@ -83,7 +77,7 @@ export const VoxelText: React.FC<{
   if (t < start - 0.01 || t > end) return null;
 
   // Turn (yaw only) to face the camera so the lyric always reads.
-  const cam = cameraAt(t).pos;
+  const cam = camPos ?? cameraAt(t).pos;
   const yaw = Math.atan2(cam[0] - pos[0], cam[2] - pos[2]);
   const exit = 1 - easeOutCubic(range(t, end - 0.18, end));
   const glitch = mode === "slam" ? impactEnv(t) : 0;

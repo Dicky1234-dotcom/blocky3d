@@ -3,7 +3,8 @@ import React, { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { BLOCK_TEX, acTex, awningTex, glowTex, makeTex, puddleMaskTex, signTex } from "./textures";
-import { V3, beatEnv, impactEnv, mulberry32, noise1, range } from "./timeline";
+import { V3, mulberry32, noise1, range } from "./timeline";
+import { useFx } from "./fx";
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const LAMP_X = [-22, -14, -6, 6, 14, 22];
@@ -265,9 +266,11 @@ const Lamps: React.FC<{ t: number }> = ({ t }) => {
       blending: THREE.AdditiveBlending, opacity: 0.45, toneMapped: false,
     }),
   }), []);
-  const flare = 1 + 2.5 * impactEnv(t);
-  mats.cone.uniforms.strength.value = 0.2 * (1 + 1.5 * impactEnv(t));
-  mats.pool.opacity = 0.4 * (1 + impactEnv(t));
+  const fxEnv = useFx();
+  const imp = fxEnv.impact(t);
+  const flare = 1 + 2.5 * imp;
+  mats.cone.uniforms.strength.value = 0.2 * (1 + 1.5 * imp);
+  mats.pool.opacity = 0.4 * (1 + imp);
   return (
     <group>
       {LAMP_X.map((x) => (
@@ -319,7 +322,10 @@ void main() {
 
 export const FOG_COLOR = "#c98aa6";
 
-const Sky: React.FC<{ t: number }> = ({ t }) => {
+export type SkyPalette = { horizon: string; mid: string; top: string; sun?: V3; moon?: V3; moonSize?: number };
+export const SUNSET_SKY: SkyPalette = { horizon: "#ffb08a", mid: "#c06aa6", top: "#22184a" };
+
+export const Sky: React.FC<{ t: number; palette?: SkyPalette }> = ({ t, palette = SUNSET_SKY }) => {
   const skyMat = useMemo(() => new THREE.ShaderMaterial({
     vertexShader: SKY_VERT,
     fragmentShader: SKY_FRAG,
@@ -327,12 +333,12 @@ const Sky: React.FC<{ t: number }> = ({ t }) => {
     depthWrite: false,
     fog: false,
     uniforms: {
-      horizon: { value: new THREE.Color("#ffb08a") },
-      mid: { value: new THREE.Color("#c06aa6") },
-      top: { value: new THREE.Color("#22184a") },
-      sunDir: { value: new THREE.Vector3(-0.75, 0.06, -0.66).normalize() },
+      horizon: { value: new THREE.Color(palette.horizon) },
+      mid: { value: new THREE.Color(palette.mid) },
+      top: { value: new THREE.Color(palette.top) },
+      sunDir: { value: new THREE.Vector3(...(palette.sun ?? [-0.75, 0.06, -0.66])).normalize() },
     },
-  }), []);
+  }), [palette]);
   const stars = useMemo(() => {
     const rnd = mulberry32(99);
     const pts: number[] = [];
@@ -358,8 +364,12 @@ const Sky: React.FC<{ t: number }> = ({ t }) => {
       <points geometry={stars}>
         <pointsMaterial color="#fff6e0" size={2.2} sizeAttenuation={false} fog={false} transparent opacity={0.85} />
       </points>
-      <mesh material={moonMat} position={[60, 95, -300]} rotation={[0.25, -0.2, 0]}>
-        <planeGeometry args={[34, 34]} />
+      <mesh
+        material={moonMat}
+        position={palette.moon ?? [60, 95, -300]}
+        onUpdate={(m) => m.lookAt(0, 0, 0)}
+      >
+        <planeGeometry args={[palette.moonSize ?? 34, palette.moonSize ?? 34]} />
       </mesh>
     </group>
   );
@@ -369,14 +379,14 @@ const Sky: React.FC<{ t: number }> = ({ t }) => {
 
 const FIREFLY_COUNT = 70;
 
-const Fireflies: React.FC<{ t: number }> = ({ t }) => {
+export const Fireflies: React.FC<{ t: number; amount?: number; center?: V3 }> = ({ t, amount, center = [0, 0, 0] }) => {
   const ref = useRef<THREE.InstancedMesh>(null);
   const seeds = useMemo(() => {
     const rnd = mulberry32(7);
     return Array.from({ length: FIREFLY_COUNT }, () => [rnd() * 24 - 12, rnd() * 3.5 + 0.5, rnd() * 9 - 3, rnd() * 10] as const);
   }, []);
   const mat = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.6, 1.2), toneMapped: false }), []);
-  const fade = range(t, 6.5, 8);
+  const fade = amount ?? range(t, 6.5, 8);
   useLayoutEffect(() => {
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -385,11 +395,11 @@ const Fireflies: React.FC<{ t: number }> = ({ t }) => {
       const twinkle = 0.5 + 0.5 * Math.sin(t * 3 + k * 5);
       const sc = 0.07 * fade * (0.4 + 0.6 * twinkle);
       s.set(sc, sc, sc);
-      m.compose(new THREE.Vector3(x + 0.6 * noise1(t * 0.5, k), y + 0.4 * noise1(t * 0.7, k + 3), z + 0.6 * noise1(t * 0.4, k + 6)), q, s);
+      m.compose(new THREE.Vector3(center[0] + x + 0.6 * noise1(t * 0.5, k), center[1] + y + 0.4 * noise1(t * 0.7, k + 3), center[2] + z + 0.6 * noise1(t * 0.4, k + 6)), q, s);
       ref.current!.setMatrixAt(i, m);
     });
     ref.current!.instanceMatrix.needsUpdate = true;
-  }, [t, seeds, fade]);
+  }, [t, seeds, fade, center]);
   return <instancedMesh ref={ref} args={[BOX, mat, FIREFLY_COUNT]} frustumCulled={false} />;
 };
 
@@ -443,7 +453,7 @@ const DecorLayer: React.FC<{ decor: Decor; t: number }> = ({ decor, t }) => {
     acs: decor.acs.map((p): BoxItem => ({ pos: p, scale: [1.3, 0.8, 1.0] })),
   }), [decor]);
   // antenna tips blink on the beat
-  const blink = 0.25 + 0.75 * beatEnv(t);
+  const blink = 0.25 + 0.75 * useFx().beat(t);
   m.tip.color.setRGB(4 * blink, 0.35 * blink, 0.35 * blink);
   return (
     <group>
@@ -566,7 +576,7 @@ const Puddles: React.FC<{ res: number }> = ({ res }) => {
 
 // ------------------------------------------------------------------ world
 
-export const World: React.FC<{ t: number; quality?: "preview" | "final" }> = ({ t, quality = "final" }) => {
+export const World: React.FC<{ t: number; quality?: "preview" | "final"; fireflies?: number }> = ({ t, quality = "final", fireflies }) => {
   const mats = useBlockMaterials();
   const city = useMemo(generateCity, []);
   return (
@@ -580,9 +590,10 @@ export const World: React.FC<{ t: number; quality?: "preview" | "final" }> = ({ 
       ))}
       <DecorLayer decor={city.decor} t={t} />
       <Lamps t={t} />
-      <Fireflies t={t} />
+      <Fireflies t={t} amount={fireflies} />
     </group>
   );
 };
 
-export { makeTex };
+export { makeTex, InstancedBoxes, std, glow, BLOCK_TEX };
+export type { BoxItem };
