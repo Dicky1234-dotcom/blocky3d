@@ -1,0 +1,93 @@
+name: Render video
+
+# Distributed render: the 900-frame edit is split into 20 slices rendered in parallel on CPU runners
+# (software WebGL via SwiftShader), then joined and muxed with the soundtrack.
+# The finished MP4 is uploaded as a workflow artifact. Videos are never committed to the repo.
+
+on:
+  workflow_dispatch:
+    inputs:
+      quality:
+        description: "preview (fast, no AO/anti-aliasing) or final"
+        default: final
+        type: choice
+        options: [final, preview]
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/render.yml"
+
+concurrency:
+  group: render-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CHUNKS: 20
+  QUALITY: ${{ inputs.quality || 'final' }}
+
+jobs:
+  chunk:
+    name: chunk ${{ matrix.chunk }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --no-audit --no-fund
+      - run: pip install numpy
+      - name: Generate soundtrack
+        run: python scripts/make_beat.py
+      - name: Render slice
+        run: node scripts/render_chunk.mjs --chunk ${{ matrix.chunk }} --chunks $CHUNKS --quality $QUALITY --gl swangle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk }}
+          path: out/chunks/*.mp4
+          retention-days: 2
+
+  combine:
+    needs: chunk
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --no-audit --no-fund
+      - run: pip install numpy
+      - name: Generate soundtrack
+        run: python scripts/make_beat.py
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: out/chunks
+          merge-multiple: true
+      - name: Join chunks + mux audio
+        run: node scripts/combine.mjs --out out/blocky_${{ env.QUALITY }}.mp4
+      - name: Verify
+        run: npx remotion ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames:format=duration -of compact out/blocky_${{ env.QUALITY }}.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blocky-${{ env.QUALITY }}-video
+          path: out/blocky_${{ env.QUALITY }}.mp4
+          retention-days: 14

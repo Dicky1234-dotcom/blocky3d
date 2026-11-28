@@ -1,0 +1,29 @@
+{
+  "name": "blocky3d",
+  "version": "0.1.0",
+  "description": "Code-built 3D voxel music edits (Three.js inside Remotion), vertical 1080x1920 @ 60fps",
+  "private": true,
+  "scripts": {
+    "dev": "remotion studio",
+    "beat": "python scripts/make_beat.py",
+    "still": "remotion still BlockyTest out/still.png --gl=angle",
+    "render": "remotion render BlockyTest out/blocky_test.mp4 --gl=angle --codec=h264 --crf=18 --audio-codec=aac --audio-bitrate=192k"
+  },
+  "dependencies": {
+    "@react-three/fiber": "^9.8.2",
+    "@react-three/postprocessing": "^3.2.2",
+    "@remotion/cli": "4.0.535",
+    "@remotion/three": "4.0.535",
+    "n8ao": "^2.1.0",
+    "postprocessing": "^6.39.6",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "remotion": "4.0.535",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.7",
+    "@types/three": "*",
+    "typescript": "5.9.3"
+  }
+}
